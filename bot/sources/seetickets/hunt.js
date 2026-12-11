@@ -38,6 +38,13 @@ const toSeetickets = u => u.replace(/^https?:\/\/web\.digitick\.com\//, 'https:/
 // l'en-tête no-cache, le bouton d'un match qui vient d'ouvrir peut n'apparaître que 5 min plus tard (constaté : +103 s
 // à l'ouverture du 10/11/2026). Page fraîche demandée à chaque lecture (≈ 1 à 1,7 s au lieu de ≈ 0,4 s).
 const FRESH = { 'cache-control': 'no-cache', pragma: 'no-cache' };
+// Page décodée selon son encodage : en-tête, sinon balise meta. La billetterie est en ISO-8859-1 sans le dire dans
+// l'en-tête : lue en UTF-8, « Décembre » devenait « D�cembre » et un match de décembre n'était pas trouvé par sa date
+function decodeHtml(buf, contentType = '') {
+  let cs = (String(contentType).match(/charset=["']?([\w-]+)/i) || [])[1];
+  if (!cs) cs = (buf.subarray(0, 4096).toString('latin1').match(/charset=["']?([\w-]+)/i) || [])[1];
+  try { return new TextDecoder(cs || 'utf-8').decode(buf); } catch { return buf.toString('utf8'); }
+}
 // Copie de la dernière page lue : heure où le serveur l'a faite (en-tête « date ») et état de son cache (« caching » :
 // copie neuve ; « cached » : copie gardée), pour le journal à l'ouverture
 const lastCopy = { date: null, cache: null };
@@ -45,7 +52,7 @@ async function listMatchLinks(page, listUrl) {
   const r = await page.request.get(listUrl, { headers: FRESH, timeout: 15000 });
   const h = r.headers();
   lastCopy.date = h.date ? new Date(h.date) : null; lastCopy.cache = h['x-cache-info'] || null;
-  const html = await r.text();
+  const html = decodeHtml(await r.body(), h['content-type']);
   return page.evaluate(([html, base]) => {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const out = [], links = doc.querySelectorAll('a[href]');
@@ -105,9 +112,10 @@ function categoryTiers(groups) {
 }
 
 // Groupes de `places` sièges contigus conformes aux règles, du meilleur au moins bon : catégorie (bancs des niveaux
-// 2, 3 et 4 à égalité), puis zone de prédilection (en haut de la zone acceptée, là où sont les bancs) : dedans, le plus centré dans la
-// tribune (milieu du groupe le plus près de l'axe central ; tirage au sort entre groupes à égale distance) ; sinon au
-// plus près de la zone, l'axe central de la tribune avant les côtés
+// 2, 3 et 4 à égalité), puis zone de prédilection (centrée en largeur, en haut de la zone acceptée, là où sont les
+// bancs) : dedans, assez centrés, **le moins cher d'abord** (niveau 4 à 23 €, puis 3 à 26 €, puis 2 à 30 € en 2026),
+// puis le plus centré dans la tribune (tirage au sort entre groupes à égale distance de l'axe) ; hors de la zone, au
+// plus près (axe central de la tribune, puis côtés), quel que soit le prix
 function candidates({ seats, groups }, places, refused, rules) {
   if (!seats.length) return [];
   const geo = geometry(seats);
@@ -127,7 +135,7 @@ function candidates({ seats, groups }, places, refused, rules) {
     if (grp.length !== places) continue;
     out.push({ seats: grp, tier: tiers[s.g], ...predilection(geo, rules, grp), cat: groups[s.g].name, cents: groups[s.g].cents });
   }
-  return out.sort((a, b) => a.tier - b.tier || a.rank - b.rank || (a.rank ? a.dist - b.dist : a.u - b.u) || a.rnd - b.rnd);
+  return out.sort((a, b) => a.tier - b.tier || a.rank - b.rank || (a.rank ? a.dist - b.dist : (a.cents || 0) - (b.cents || 0) || a.u - b.u) || a.rnd - b.rnd);
 }
 
 // Après un ajout, la version mobile déplie le panier en plein écran par-dessus le plan

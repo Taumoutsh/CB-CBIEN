@@ -25,7 +25,7 @@ const ALL = [
       // dans la tribune ; sinon au plus près, l'axe central de la tribune avant les côtés
       predilection: +env('BASKET_PREDILECTION', '0.65'),
       predilectionHaut: env('BASKET_PREDILECTION_HAUT', '1') !== '0',
-      get summary() { return `bancs uniquement (niveaux 2, 3 et 4 à égalité), jamais de VIP ; zone de prédilection de ${Math.round(this.predilection * 100)} % centrée, en haut de la zone acceptée (le plus centré possible dedans, sinon au plus près : centre puis côtés)`; },
+      get summary() { return `bancs uniquement (niveaux 2, 3 et 4 à égalité), jamais de VIP ; zone de prédilection de ${Math.round(this.predilection * 100)} % centrée, en haut de la zone acceptée (dedans : le moins cher, puis le plus centré ; sinon au plus près : centre puis côtés)`; },
       // Disposition de la salle (plan d'ensemble envoyé avec chaque proposition) : Ouest France et Cholet Agglomération
       // face à face sur les grands côtés, Rehlko et EGDC aux extrémités
       layout: { OUEST: 'haut', AGGLO: 'bas', REHLKO: 'gauche', EGDC: 'droite' },
