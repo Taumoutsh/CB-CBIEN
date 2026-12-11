@@ -105,9 +105,10 @@ function categoryTiers(groups) {
 }
 
 // Groupes de `places` sièges contigus conformes aux règles, du meilleur au moins bon : catégorie (bancs des niveaux
-// 2, 3 et 4 à égalité), puis zone de prédilection (en haut de la zone acceptée, là où sont les bancs) : dedans, le plus centré dans la
-// tribune (milieu du groupe le plus près de l'axe central ; tirage au sort entre groupes à égale distance) ; sinon au
-// plus près de la zone, l'axe central de la tribune avant les côtés
+// 2, 3 et 4 à égalité), puis zone de prédilection (centrée en largeur, en haut de la zone acceptée, là où sont les
+// bancs) : dedans, assez centrés, **le moins cher d'abord** (niveau 4 à 23 €, puis 3 à 26 €, puis 2 à 30 € en 2026),
+// puis le plus centré dans la tribune (tirage au sort entre groupes à égale distance de l'axe) ; hors de la zone, au
+// plus près (axe central de la tribune, puis côtés), quel que soit le prix
 function candidates({ seats, groups }, places, refused, rules) {
   if (!seats.length) return [];
   const geo = geometry(seats);
@@ -127,7 +128,7 @@ function candidates({ seats, groups }, places, refused, rules) {
     if (grp.length !== places) continue;
     out.push({ seats: grp, tier: tiers[s.g], ...predilection(geo, rules, grp), cat: groups[s.g].name, cents: groups[s.g].cents });
   }
-  return out.sort((a, b) => a.tier - b.tier || a.rank - b.rank || (a.rank ? a.dist - b.dist : a.u - b.u) || a.rnd - b.rnd);
+  return out.sort((a, b) => a.tier - b.tier || a.rank - b.rank || (a.rank ? a.dist - b.dist : (a.cents || 0) - (b.cents || 0) || a.u - b.u) || a.rnd - b.rnd);
 }
 
 // Après un ajout, la version mobile déplie le panier en plein écran par-dessus le plan
