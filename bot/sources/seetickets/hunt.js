@@ -38,6 +38,13 @@ const toSeetickets = u => u.replace(/^https?:\/\/web\.digitick\.com\//, 'https:/
 // l'en-tête no-cache, le bouton d'un match qui vient d'ouvrir peut n'apparaître que 5 min plus tard (constaté : +103 s
 // à l'ouverture du 10/11/2026). Page fraîche demandée à chaque lecture (≈ 1 à 1,7 s au lieu de ≈ 0,4 s).
 const FRESH = { 'cache-control': 'no-cache', pragma: 'no-cache' };
+// Page décodée selon son encodage : en-tête, sinon balise meta. La billetterie est en ISO-8859-1 sans le dire dans
+// l'en-tête : lue en UTF-8, « Décembre » devenait « D�cembre » et un match de décembre n'était pas trouvé par sa date
+function decodeHtml(buf, contentType = '') {
+  let cs = (String(contentType).match(/charset=["']?([\w-]+)/i) || [])[1];
+  if (!cs) cs = (buf.subarray(0, 4096).toString('latin1').match(/charset=["']?([\w-]+)/i) || [])[1];
+  try { return new TextDecoder(cs || 'utf-8').decode(buf); } catch { return buf.toString('utf8'); }
+}
 // Copie de la dernière page lue : heure où le serveur l'a faite (en-tête « date ») et état de son cache (« caching » :
 // copie neuve ; « cached » : copie gardée), pour le journal à l'ouverture
 const lastCopy = { date: null, cache: null };
@@ -45,7 +52,7 @@ async function listMatchLinks(page, listUrl) {
   const r = await page.request.get(listUrl, { headers: FRESH, timeout: 15000 });
   const h = r.headers();
   lastCopy.date = h.date ? new Date(h.date) : null; lastCopy.cache = h['x-cache-info'] || null;
-  const html = await r.text();
+  const html = decodeHtml(await r.body(), h['content-type']);
   return page.evaluate(([html, base]) => {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const out = [], links = doc.querySelectorAll('a[href]');
