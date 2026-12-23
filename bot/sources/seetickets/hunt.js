@@ -2,6 +2,7 @@
 // groupe de places conforme et le propose (Garder / Refuser). Méthode requêtes (direct.js, rapide), méthode des pages du
 // site (pages.js) en secours seulement : si les requêtes échouent ou ne sont pas prêtes à temps.
 const fs = require('fs'), path = require('path');
+const { request } = require('playwright');
 const { chromium, CONTEXT_OPTIONS, eventId, poll, openTribune, refreshSection, readSeats, loadCart, emptyCart } = require('./pages');
 const { pickupLink } = require('./handover');
 const { Direct } = require('./direct');
@@ -47,12 +48,23 @@ function decodeHtml(buf, contentType = '') {
 }
 // Copie de la dernière page lue : heure où le serveur l'a faite (en-tête « date ») et état de son cache (« caching » :
 // copie neuve ; « cached » : copie gardée), pour le journal à l'ouverture
-const lastCopy = { date: null, cache: null };
+const lastCopy = { date: null, cache: null, host: null, server: null };
+// Chaque lecture part d'une requête neuve, sans cookie : le site pose un cookie d'affinité (« X-Mapping-… ») qui
+// attachait toutes les lectures au même serveur ; si ce serveur garde sa copie de la page, le match y apparaît
+// plusieurs minutes après les autres (constaté le 22/12/2026 : bouton vu à +228 s, avec 540 lectures fraîches).
+// Paramètre unique dans l'adresse en plus de l'en-tête no-cache : aucune copie gardée sous la même adresse.
 async function listMatchLinks(page, listUrl) {
-  const r = await page.request.get(listUrl, { headers: FRESH, timeout: 15000 });
-  const h = r.headers();
-  lastCopy.date = h.date ? new Date(h.date) : null; lastCopy.cache = h['x-cache-info'] || null;
-  const html = decodeHtml(await r.body(), h['content-type']);
+  const rq = await request.newContext({ userAgent: CONTEXT_OPTIONS.userAgent, extraHTTPHeaders: { ...CONTEXT_OPTIONS.extraHTTPHeaders, ...FRESH } });
+  let html;
+  try {
+    const r = await rq.get(`${listUrl}${listUrl.includes('?') ? '&' : '?'}_=${Date.now()}${Math.floor(Math.random() * 1e6)}`, { timeout: 15000 });
+    const h = r.headers();
+    Object.assign(lastCopy, {
+      date: h.date ? new Date(h.date) : null, cache: h['x-cache-info'] || null, host: new URL(listUrl).host,
+      server: ((h['set-cookie'] || '').match(/X-Mapping-[^=]+=([0-9A-F]{6})/i) || [])[1] || null,
+    });
+    html = decodeHtml(await r.body(), h['content-type']);
+  } finally { await rq.dispose().catch(() => {}); }
   return page.evaluate(([html, base]) => {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const out = [], links = doc.querySelectorAll('a[href]');
@@ -265,12 +277,14 @@ class Hunt extends BaseHunt {
   // rythme rapide, jusqu'à 3 lectures sont en cours en même temps, décalées, pour voir le bouton au plus tôt.
   async findMatch(scan) {
     this.setState('ouverture', `recherche du match ${this.target} sur la billetterie`);
-    let announced = false, found = null, inFlight = 0;
+    let announced = false, found = null, inFlight = 0, reads = 0;
     const read = async () => {
       inFlight++;
       const tr = Date.now();
       try {
-        const f = await findMatchLinks(scan, this.club.list, { date: this.date, team: this.team });
+        // Les deux adresses de la billetterie en alternance (copies et serveurs distincts) : la première à jour gagne
+        const list = (reads++ % 2) ? toSeetickets(this.club.list) : this.club.list;
+        const f = await findMatchLinks(scan, list, { date: this.date, team: this.team });
         this.chrono.reads++; this.chrono.lastRead = Date.now() - tr;
         if (f.length && !found) found = f;
       } catch (e) { this.log('billetterie :', e.message.split('\n')[0]); }
@@ -294,7 +308,7 @@ class Hunt extends BaseHunt {
     // l'identifiant du match est lu dans la redirection (requêtes) ou sur la page d'arrivée (pages)
     this.url = toSeetickets(link.href); this.matchLabel = matchLabel(link.text);
     this.log('Match trouvé :', this.matchLabel, this.url);
-    if (lastCopy.date) this.log(`Page de la billetterie : copie du serveur faite à ${lastCopy.date.toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris' })} (heure de Paris), ${lastCopy.cache || 'état du cache inconnu'}`);
+    if (lastCopy.date) this.log(`Page de la billetterie (${lastCopy.host}${lastCopy.server ? `, serveur ${lastCopy.server}` : ''}) : copie faite à ${lastCopy.date.toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris' })} (heure de Paris), ${lastCopy.cache || 'état du cache inconnu'}`);
     this.log('🎫 En vente, recherche en cours.');
     return true;
   }
