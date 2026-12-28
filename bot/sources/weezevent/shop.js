@@ -87,7 +87,7 @@ async function readZones(request, root, rootUrl, rules, blocks) {
       catNo: catNo[s.category] || 99,
       open: !!s.available, free: !!s.available && !!rates[`${s.category}:${s.contingent}`], rates: rates[`${s.category}:${s.contingent}`] || [],
     }));
-    const facing = facingIce(seats), zone = { uuid: z.uuid, name: z.name, block: block(z) };
+    const facing = markFront(facingIce(seats)), zone = { uuid: z.uuid, name: z.name, block: block(z) };
     const place = frame && seatPlacer(frame, z.uuid, facing);
     if (place) {
       const { court } = frame, long = court.w >= court.h;
@@ -302,17 +302,38 @@ function totalOf(text) {
   return m ? `${m[1].replace(/[\s\u00a0\u202f]/g, '').replace('.', ',')} €` : null;
 }
 
-// Sièges d'une zone vus depuis la glace, la glace en bas. Weezevent dessine toutes les zones la glace en bas, mais celles
-// numérotées depuis le fond (rang 1 en haut, au fond : zones A, K, M, N, O du bas de la patinoire ; vérifié sur le bloc O,
-// rang 1 = emplacements PMR du haut) y sont inversées gauche-droite : elles sont retournées horizontalement.
+// Sièges d'une zone vus depuis la glace, la glace en bas. À l'Angers IceParc, le rang 1 est au fond de chaque bloc et le
+// plus grand numéro au bord de la glace (vérifié sur la vue 3D du site : les 5 sièges du rang 1 des blocs E et G sont
+// tout en haut). Weezevent dessine les blocs de deux façons :
+//   - rang 1 en haut (A, K à P, T à X) : glace en bas, mais gauche et droite inversées → retournés horizontalement ;
+//   - rang 1 en bas (B à J, Q, R, S) : glace en haut, gauche et droite justes → retournés verticalement.
 function facingIce(seats) {
   if (!seats.length) return seats;
   const ys = seats.map(s => s.y), xs = seats.map(s => s.x);
   const [minY, maxY, minX, maxX] = [Math.min(...ys), Math.max(...ys), Math.min(...xs), Math.max(...xs)];
   const first = Math.min(...seats.map(s => +s.rang).filter(n => !isNaN(n)));
-  const front = seats.filter(s => +s.rang === first);
-  if (!front.length || front.reduce((t, s) => t + s.y, 0) / front.length >= (minY + maxY) / 2) return seats;
-  return seats.map(s => ({ ...s, x: minX + maxX - s.x }));
+  const back = seats.filter(s => +s.rang === first);
+  if (!back.length || minY === maxY) return seats;
+  if (back.reduce((t, s) => t + s.y, 0) / back.length < (minY + maxY) / 2) return seats.map(s => ({ ...s, x: minX + maxX - s.x }));
+  return seats.map(s => ({ ...s, y: minY + maxY - s.y }));
+}
+
+// Premier rang incomplet (blocs M et O : le rang 8 ne couvre pas toute la largeur) : les sièges du rang suivant sans
+// personne devant eux sont aussi au premier rang (s.front, écartés avec sansPremierRang). À partir de 3 sièges d'affilée :
+// en dessous, c'est l'arrondi d'un virage, dont chaque rang compte un ou deux sièges de moins que le précédent.
+function markFront(seats) {
+  const ys = [...new Set(seats.map(s => s.y))].sort((a, b) => b - a);
+  if (ys.length < 2) return seats;
+  const first = new Set(seats.filter(s => s.y === ys[0]).map(s => s.x));
+  const second = seats.filter(s => s.y === ys[1]).sort((a, b) => a.x - b.x);
+  let run = [];
+  const flush = () => { if (run.length >= 3) run.forEach(s => { s.front = true; }); run = []; };
+  for (const s of second) {
+    if (first.has(s.x) || (run.length && s.x - run[run.length - 1].x > 1)) flush();
+    if (!first.has(s.x)) run.push(s);
+  }
+  flush();
+  return seats;
 }
 
 // Point dans un polygone (règle pair-impair)
