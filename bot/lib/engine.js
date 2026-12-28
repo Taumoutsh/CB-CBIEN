@@ -13,6 +13,8 @@
 //   released : 'now' si refuser libère les places tout de suite, 'expiry' si elles restent bloquées jusqu'à expiration.
 //   renewal : n° de la reprise de ces places (0 la première fois) ; renewNext : n° de la reprise prévue si la
 //   proposition expire sans réponse (0 : plus de reprise, places écartées) ; renewMax : reprises au plus (0 : aucune).
+const { stamp } = require('./dates');
+
 const env = (k, d) => (process.env[k] !== undefined && process.env[k] !== '' ? process.env[k] : d);
 
 const TIMING = {
@@ -79,7 +81,7 @@ class BaseHunt {
 
   cancel() { this.cancelled = true; }
 
-  log(...a) { console.log(new Date().toISOString().slice(11, 19), `[${this.club.id}]`, ...a); }
+  log(...a) { console.log(stamp().slice(11), `[${this.club.id}]`, ...a); }
 
   // Essai à blanc : arrêt juste avant la réservation. Avec events.dry (commande /essai), le choix lui est remis :
   // { desc, status, image(), venue() } ; les images se font pendant son traitement, tant que le navigateur est ouvert.

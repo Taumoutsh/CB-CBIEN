@@ -3,7 +3,7 @@
 // Club par défaut : le premier des clubs suivis (basket). Les propositions sont résolues dans l'ordre de --decision
 // (la dernière se répète ; keep par défaut) ; --image enregistre l'image de chaque proposition. Le lien du panier ou
 // du paiement n'est jamais affiché.
-const { parseOpening, parseMatchDate } = require('./lib/dates');
+const { parseOpening, parseMatchDate, stamp } = require('./lib/dates');
 const { CLUBS, clubByAlias, clubOfUrl } = require('./clubs');
 const args = process.argv.slice(2);
 const opt = (k, d) => { const a = args.find(x => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
@@ -25,7 +25,7 @@ const hunt = new club.src.Hunt({
     info: t => console.log('[info]', t),
     proposal: async p => {
       const decision = decisions[Math.min(n++, decisions.length - 1)];
-      console.log('[proposition]', p.desc, '|', p.timing, '| expire', new Date(p.expiresAt).toLocaleTimeString('fr-FR'), '→', decision);
+      console.log('[proposition]', p.desc, '|', p.timing, '| expire', stamp(p.expiresAt).slice(11), '→', decision);
       if (imageDir) {
         const f = await p.image(); require('fs').renameSync(f, require('path').join(imageDir, `proposition-${n}.png`));
         if (p.venue) { const g = await p.venue(); require('fs').renameSync(g, require('path').join(imageDir, `proposition-${n}-salle.png`)); }
