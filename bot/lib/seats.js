@@ -94,6 +94,24 @@ async function seatMapImage(browser, seats, mine, title, rules, opts = {}) {
   const yLimit = geo.courtBottom ? geo.maxY - rules.hauteur * span : geo.minY + rules.hauteur * span;
   const zy0 = geo.courtBottom ? Y(yLimit) - C / 2 : Y(geo.minY) - C / 2;
   const zy1 = geo.courtBottom ? Y(geo.maxY) + C / 2 : Y(yLimit) + C / 2;
+  // Premier rang écarté (sansPremierRang) : les cadres s'arrêtent au premier rang accepté, avec une encoche autour des
+  // sièges du rang suivant sans personne devant eux (s.front). side : +1 terrain en bas, -1 terrain en haut
+  const side = geo.courtBottom ? 1 : -1;
+  const kept = rules.sansPremierRang ? seats.filter(s => geo.height(s.y) * geo.span >= geo.unit * 0.5).map(s => Y(s.y)) : [];
+  const edge = kept.length ? (side > 0 ? Math.max(...kept) : Math.min(...kept)) + side * C / 2 : side > 0 ? zy1 : zy0;
+  const alone = rules.sansPremierRang ? seats.filter(s => s.front) : [];
+  const notch = alone.length ? { x0: Math.min(...alone.map(s => X(s.x))) - C / 2, x1: Math.max(...alone.map(s => X(s.x))) + C / 2, y: Y(alone[0].y) - side * C / 2 } : null;
+  const frame = (x0, x1, ya, yb, style) => {
+    const far = side > 0 ? Math.min(ya, yb) : Math.max(ya, yb);
+    const near = side > 0 ? Math.min(Math.max(ya, yb), edge) : Math.max(Math.min(ya, yb), edge);
+    const n0 = notch ? Math.max(x0, notch.x0) : 0, n1 = notch ? Math.min(x1, notch.x1) : 0;
+    const cut = n1 > n0 && (near - notch.y) * side > 0;
+    const pts = [[x0, far], [x1, far], [x1, near], ...(cut ? [[n1, near], [n1, notch.y], [n0, notch.y], [n0, near]] : []), [x0, near]];
+    // Points confondus retirés (encoche au bord du cadre)
+    if (cut && n1 === x1) pts.splice(2, 2);
+    if (cut && n0 === x0) pts.splice(-2, 2);
+    return `<polygon points="${pts.map(q => q.join(',')).join(' ')}" ${style}/>`;
+  };
   const courtY = geo.courtBottom ? Y(geo.maxY) + C : T - 24;
   // Zone de prédilection (si la règle en a une) : centrée en largeur dans la zone acceptée, au milieu ou en haut
   const yAt = h => (geo.courtBottom ? geo.maxY - h * span : geo.minY + h * span);
@@ -103,13 +121,13 @@ async function seatMapImage(browser, seats, mine, title, rules, opts = {}) {
     const w = p * (geo.maxX - geo.minX);
     const [x0, x1] = opts.inner < 0 ? [X(geo.minX), X(geo.minX + w)] : opts.inner > 0 ? [X(geo.maxX - w), X(geo.maxX)]
       : [X(geo.cx - p * rules.milieu * geo.half), X(geo.cx + p * rules.milieu * geo.half)];
-    return `<rect x="${x0}" y="${Math.min(ya, yb) - C / 2}" width="${x1 - x0}" height="${Math.abs(ya - yb) + C}" fill="#ffe9a8" stroke="#b07800" stroke-width="1.5"/>`;
+    return frame(x0, x1, Math.min(ya, yb) - C / 2, Math.max(ya, yb) + C / 2, 'fill="#ffe9a8" stroke="#b07800" stroke-width="1.5"');
   })();
   const svg = [`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" font-family="Arial, sans-serif">`,
     `<rect width="100%" height="100%" fill="#fff"/>`,
     `<text x="${W / 2}" y="20" text-anchor="middle" font-size="15" font-weight="bold">${esc(title)}</text>`,
     `<text x="${W / 2}" y="37" text-anchor="middle" font-size="11" fill="#555"><tspan fill="#e3001b">●</tspan> réservé   <tspan fill="#8fd18f">●</tspan> libre   <tspan fill="#bbb">●</tspan> indisponible   ┅ zone acceptée${pz ? '   ▭ prédilection' : ''}</text>`,
-    `<rect x="${zx0}" y="${zy0}" width="${zx1 - zx0}" height="${zy1 - zy0}" fill="#fff8e0" stroke="#c90" stroke-dasharray="5 4"/>`,
+    frame(zx0, zx1, zy0, zy1, 'fill="#fff8e0" stroke="#c90" stroke-dasharray="5 4"'),
     pz || '',
     ...Object.values(rows).map(s => `<text x="${L - 6}" y="${Y(s.y) + 4}" text-anchor="end" font-size="10" fill="#666">${esc(s.rang)}</text><text x="${W - L + 6}" y="${Y(s.y) + 4}" font-size="10" fill="#666">${esc(s.rang)}</text>`),
     ...seats.filter(s => !ids.has(s.id)).map(s => `<circle cx="${X(s.x)}" cy="${Y(s.y)}" r="4.5" fill="${s.free ? '#8fd18f' : '#dcdcdc'}"/>`),
