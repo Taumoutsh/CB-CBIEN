@@ -78,4 +78,8 @@ const fmt = o => t => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris
 const hhmm = fmt({ hour: '2-digit', minute: '2-digit' });
 const when = fmt({ weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });  // « sam. 12/12 18:00 »
 
-module.exports = { MONTHS, MONTHS_FR, norm, monthOf, parisTime, parseMatchDate, dateOf, sameDate, parseOpening, words, teamMatches, hhmm, when };
+// Horodatage du journal, à l'heure de Paris quel que soit le fuseau du serveur : « 2026-12-22 15:03:47 »
+const stampFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'medium' });
+const stamp = (t = Date.now()) => stampFormat.format(t);
+
+module.exports = { MONTHS, MONTHS_FR, norm, monthOf, parisTime, parseMatchDate, dateOf, sameDate, parseOpening, words, teamMatches, hhmm, when, stamp };

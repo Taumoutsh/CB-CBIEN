@@ -15,7 +15,7 @@ sur ton téléphone et tu paies toi-même.
 ```sh
 cp .env.example .env        # puis compléter : Telegram, et coordonnées de l'acheteur pour le hockey et Angers
 docker compose up -d --build
-docker compose logs -f      # journal
+docker compose logs -f      # journal (heure de Paris)
 ```
 
 - `TELEGRAM_BOT_TOKEN` : jeton du bot (BotFather). `TELEGRAM_CHAT_ID` : ton identifiant de chat ; le bot n'obéit

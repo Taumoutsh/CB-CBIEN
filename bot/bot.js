@@ -8,14 +8,14 @@
 const fs = require('fs'), path = require('path');
 const tg = require('./lib/telegram');
 const { chromium, request, CONTEXT_OPTIONS } = require('./lib/browser');
-const { parseOpening, parseMatchDate, sameDate, norm, hhmm, when } = require('./lib/dates');
+const { parseOpening, parseMatchDate, sameDate, norm, hhmm, when, stamp } = require('./lib/dates');
 const { TIMING } = require('./lib/engine');
 const { CLUBS, clubById, clubByAlias, clubOfUrl } = require('./clubs');
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const STATE_FILE = path.join(DATA_DIR, 'matchs.json');
 const SETTINGS_FILE = path.join(DATA_DIR, 'reglages.json');
-const log = (...a) => console.log(new Date().toISOString().slice(0, 19).replace('T', ' '), ...a);
+const log = (...a) => console.log(stamp(), ...a);
 const MAX_PLACES = 8;
 
 // ─── État : matchs programmés, propositions en attente, réglages ─────────────────────────────────────────────────
@@ -119,7 +119,7 @@ async function run(e, resumed = false) {
     events: { info: t => tg.send(tag(e) + t), proposal: p => propose(e, p) },
   });
   if (!resumed) await tg.send(`👍 ${tag(e)}${nbPlaces(m.places)} · ${openAt <= Date.now() ? 'recherche immédiate' : `ouverture ${when(openAt)}`}`);
-  log(`n°${m.n} [${club.id}] recherche :`, m.url || hunt.target, 'ouverture', openAt.toISOString(), m.places, 'places');
+  log(`n°${m.n} [${club.id}] recherche :`, m.url || hunt.target, 'ouverture', stamp(openAt), m.places, 'places');
   let result;
   try { result = await hunt.run(); } catch (err) { result = 'error'; log(`n°${m.n} erreur :`, err.stack); }
   if (entries.get(m.n) !== e || e.hunt !== hunt) return;  // supprimé ou relancé entre-temps

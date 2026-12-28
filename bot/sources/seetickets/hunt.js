@@ -7,7 +7,7 @@ const { chromium, CONTEXT_OPTIONS, eventId, poll, openTribune, refreshSection, r
 const { pickupLink } = require('./handover');
 const { Direct } = require('./direct');
 const { BaseHunt, TIMING, env, fmtSecs, steps } = require('../../lib/engine');
-const { MONTHS, norm, parseMatchDate, words } = require('../../lib/dates');
+const { MONTHS, norm, parseMatchDate, words, stamp } = require('../../lib/dates');
 const { geometry, inZone, predilection, seatMapImage } = require('../../lib/seats');
 const { venueImage } = require('../../lib/venue');
 const { venueOf } = require('./venue');
@@ -308,7 +308,7 @@ class Hunt extends BaseHunt {
     // l'identifiant du match est lu dans la redirection (requêtes) ou sur la page d'arrivée (pages)
     this.url = toSeetickets(link.href); this.matchLabel = matchLabel(link.text);
     this.log('Match trouvé :', this.matchLabel, this.url);
-    if (lastCopy.date) this.log(`Page de la billetterie (${lastCopy.host}${lastCopy.server ? `, serveur ${lastCopy.server}` : ''}) : copie faite à ${lastCopy.date.toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris' })} (heure de Paris), ${lastCopy.cache || 'état du cache inconnu'}`);
+    if (lastCopy.date) this.log(`Page de la billetterie (${lastCopy.host}${lastCopy.server ? `, serveur ${lastCopy.server}` : ''}) : copie faite à ${stamp(lastCopy.date).slice(11)}, ${lastCopy.cache || 'état du cache inconnu'}`);
     this.log('🎫 En vente, recherche en cours.');
     return true;
   }
