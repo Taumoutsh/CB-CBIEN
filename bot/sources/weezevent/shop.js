@@ -87,7 +87,7 @@ async function readZones(request, root, rootUrl, rules, blocks) {
       catNo: catNo[s.category] || 99,
       open: !!s.available, free: !!s.available && !!rates[`${s.category}:${s.contingent}`], rates: rates[`${s.category}:${s.contingent}`] || [],
     }));
-    const facing = facingIce(seats), zone = { uuid: z.uuid, name: z.name, block: block(z) };
+    const facing = markFront(facingIce(seats)), zone = { uuid: z.uuid, name: z.name, block: block(z) };
     const place = frame && seatPlacer(frame, z.uuid, facing);
     if (place) {
       const { court } = frame, long = court.w >= court.h;
@@ -316,6 +316,24 @@ function facingIce(seats) {
   if (!back.length || minY === maxY) return seats;
   if (back.reduce((t, s) => t + s.y, 0) / back.length < (minY + maxY) / 2) return seats.map(s => ({ ...s, x: minX + maxX - s.x }));
   return seats.map(s => ({ ...s, y: minY + maxY - s.y }));
+}
+
+// Premier rang incomplet (blocs M et O : le rang 8 ne couvre pas toute la largeur) : les sièges du rang suivant sans
+// personne devant eux sont aussi au premier rang (s.front, écartés avec sansPremierRang). À partir de 3 sièges d'affilée :
+// en dessous, c'est l'arrondi d'un virage, dont chaque rang compte un ou deux sièges de moins que le précédent.
+function markFront(seats) {
+  const ys = [...new Set(seats.map(s => s.y))].sort((a, b) => b - a);
+  if (ys.length < 2) return seats;
+  const first = new Set(seats.filter(s => s.y === ys[0]).map(s => s.x));
+  const second = seats.filter(s => s.y === ys[1]).sort((a, b) => a.x - b.x);
+  let run = [];
+  const flush = () => { if (run.length >= 3) run.forEach(s => { s.front = true; }); run = []; };
+  for (const s of second) {
+    if (first.has(s.x) || (run.length && s.x - run[run.length - 1].x > 1)) flush();
+    if (!first.has(s.x)) run.push(s);
+  }
+  flush();
+  return seats;
 }
 
 // Point dans un polygone (règle pair-impair)
